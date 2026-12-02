@@ -3,6 +3,7 @@ import { compileCampaign } from './build/campaign';
 import { useOwned } from './build/owned';
 import { allChapters, restoreAutosave, useBuilder, type Step } from './build/store';
 import { ChapterBar } from './builder/Chapters';
+import { StoryOverview } from './builder/StoryOverview';
 import { MapStep } from './builder/MapStep';
 import { ThreatStep } from './builder/ThreatStep';
 import { CoverStep, EndingsStep, OwnedDialog, PlayStep, Problems, PrologueStep } from './builder/Steps';
@@ -10,8 +11,10 @@ import { useProblems } from './builder/problems';
 import { StartChoices, StartDialog } from './builder/Start';
 import type { Project } from './build/project';
 import { useImages } from './images';
+import { canSaveToFolder, requestFolderAccess, writeScenarioToFolder } from './folderSave';
 import { useStore } from './store';
 import { ImagesButton, ImagesDialog } from './ui/ImagesDialog';
+import { SaveFolderButton } from './ui/SaveFolderButton';
 import { TranslatorPage } from './ui/Translator';
 
 const STEPS: { step: Step; icon: string; label: string }[] = [
@@ -37,7 +40,10 @@ export default function App() {
   const askedPacks = useOwned((s) => s.asked);
   const { undo, redo, open, reset, save } = useBuilder.getState();
   const fileInput = useRef<HTMLInputElement>(null);
+  const saveInFlight = useRef(false);
   const [started, setStarted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
   const [packs, setPacks] = useState(false);
   const [translator, setTranslator] = useState(() => window.location.hash === '#translate');
   const problems = useProblems();
@@ -57,20 +63,43 @@ export default function App() {
     setTranslator(on);
   };
 
-  const doSave = async () => {
-    const blob = await save();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    flash(errors ? `Файл скачан, но в сценарии есть что поправить: ${errors}.` : 'Файл скачан. Положите его в папку Valkyrie\\Download.');
+  const doSave = async (folder?: FileSystemDirectoryHandle): Promise<string | undefined> => {
+    if (saveInFlight.current || !started) return;
+    saveInFlight.current = true;
+    setSaving(true);
+    try {
+      if (folder && !(await requestFolderAccess(folder))) {
+        return 'Браузер не разрешил запись. Разрешите доступ к папке или скачайте файл.';
+      }
+      await save(async (blob, name) => {
+        if (folder) {
+          const { backup } = await writeScenarioToFolder(folder, name, blob);
+          flash(backup ? 'Файл сохранён. Предыдущая версия в папке _editor-backups.' : `Файл сохранён в папку «${folder.name}».`);
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        flash(errors ? `Файл скачан, но в сценарии есть что поправить: ${errors}.` : 'Файл скачан. Положите его в папку Valkyrie\\Download.');
+      });
+    } catch (error) {
+      const message = 'Не удалось сохранить файл. ' + (error instanceof Error ? error.message : String(error));
+      if (!folder) flash(message);
+      return message;
+    } finally {
+      saveInFlight.current = false;
+      setSaving(false);
+    }
   };
 
   const doOpen = async (f: File | undefined) => {
     if (!f) return;
     try {
       await open(f);
+      setStoryOpen(false);
       setStarted(true);
       flash(useBuilder.getState().foreign ? `Открыт ${f.name}. Он сделан в другом редакторе: комнаты видны, остальное сохранится как было.` : `Открыт ${f.name}`);
     } catch (e) {
@@ -83,6 +112,7 @@ export default function App() {
     if (dirty && !confirm('Начать новый сценарий? Несохранённые изменения пропадут.')) return;
     setChoosing(false);
     reset(from);
+    setStoryOpen(false);
     setStarted(true);
     if (!askedPacks) setPacks(true);
     if (from) flash(`Открыт пример «${from.title}». Меняйте в нём что угодно или сразу сыграйте на шаге «Сыграть».`);
@@ -102,7 +132,7 @@ export default function App() {
         redo();
       } else if (k === 's' || k === 'ы') {
         e.preventDefault();
-        void doSave();
+        if (!document.querySelector('dialog[open]')) void doSave();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -137,7 +167,7 @@ export default function App() {
           {started && (
             <>
               <b>{p.title || 'Без названия'}</b>
-              {dirty ? ' · не скачан' : ''}
+              {dirty ? ' · не сохранён' : ''}
             </>
           )}
         </div>
@@ -165,10 +195,11 @@ export default function App() {
           🌍
         </button>
         {started && (
-          <button className="primary" onClick={doSave} title="Скачать .valkyrie (Ctrl+S)">
-            ⬇ Скачать<span className="tl"> .valkyrie</span>
+          <button className="primary" disabled={saving} onClick={() => void doSave()} title="Скачать .valkyrie (Ctrl+S)" aria-label="Скачать .valkyrie">
+            ⬇<span className="save-word"> Скачать</span><span className="tl"> .valkyrie</span>
           </button>
         )}
+        {started && canSaveToFolder() && <SaveFolderButton busy={saving} onSave={doSave} />}
         <input ref={fileInput} type="file" accept=".valkyrie,.zip" hidden onChange={(e) => (doOpen(e.target.files?.[0]), (e.target.value = ''))} />
       </header>
       {!started ? (
@@ -177,10 +208,13 @@ export default function App() {
         <div className="builder">
           <nav className="steps-nav">
             <ChapterBar />
+            <button className={storyOpen ? 'active' : ''} aria-pressed={storyOpen} aria-label="Сюжет" title="Сюжет" onClick={() => setStoryOpen(true)}>
+              <span aria-hidden="true">📋</span><span className="lbl">Сюжет</span>
+            </button>
             {STEPS.map((s, i) => {
               const count = s.step === 'play' ? 0 : problems.filter((x) => x.step === s.step).length;
               return (
-                <button key={s.step} className={step === s.step ? 'active' : ''} onClick={() => setStep(s.step)}>
+                <button key={s.step} className={!storyOpen && step === s.step ? 'active' : ''} onClick={() => { setStoryOpen(false); setStep(s.step); }}>
                   <span className="step-num">{i + 1}</span>
                   <span>{s.icon}</span>
                   <span className="lbl">{s.label}</span>
@@ -189,19 +223,29 @@ export default function App() {
               );
             })}
             <div className="spacer" />
-            {step === 'map' && <Problems compact />}
+            {!storyOpen && step === 'map' && <Problems compact />}
           </nav>
           <main className="workspace">
-            {step === 'cover' && <CoverStep />}
-            {step === 'prologue' && <PrologueStep />}
-            {step === 'map' && <MapStep />}
-            {step === 'threat' && <ThreatStep />}
-            {step === 'endings' && <EndingsStep />}
-            {step === 'play' && <PlayStep />}
+            {storyOpen ? <StoryOverview onNavigate={(chapter, destination, piece) => {
+              const { goChapter, select } = useBuilder.getState();
+              goChapter(chapter);
+              setStep(destination);
+              select(piece ? { kind: 'piece', id: piece } : null);
+              setStoryOpen(false);
+            }} /> : (
+              <>
+                {step === 'cover' && <CoverStep />}
+                {step === 'prologue' && <PrologueStep />}
+                {step === 'map' && <MapStep />}
+                {step === 'threat' && <ThreatStep />}
+                {step === 'endings' && <EndingsStep />}
+                {step === 'play' && <PlayStep />}
+              </>
+            )}
           </main>
         </div>
       )}
-      {started && <ImagesDialog auto={step === 'map'} />}
+      <ImagesDialog auto={started && !storyOpen && step === 'map'} />
       {choosing && <StartDialog onPick={startNew} onClose={() => setChoosing(false)} />}
       {packs && <OwnedDialog onClose={() => setPacks(false)} />}
       {(notice || toast) && <div className="toast">{notice || toast}</div>}

@@ -10,21 +10,27 @@ import { newProject, PROJECT_FILE, PROJECT_FORMAT, type Assets, type Project } f
 
 // card texts the constructor writes itself
 const OWN_TEXTS = ['quest.name', 'quest.description', 'quest.authors', 'quest.synopsys'];
-const GENERATED_EXTRA = [/^mse-/, /^editor\.json$/, /^ch\d+\//]; // ch2/... are the other chapters of a campaign, rebuilt on save
 
 export function projectFromScenario(s: Scenario): { project: Project; assets: Assets; foreign: boolean } {
   const assets: Assets = {};
-  for (const [k, v] of Object.entries(s.assets)) if (!GENERATED_EXTRA.some((re) => re.test(k))) assets[k] = v;
-  const saved = s.assets[PROJECT_FILE];
+  const { [PROJECT_FILE]: saved, ...originalAssets } = s.assets;
   if (saved) {
     try {
       const project = { ...newProject(), ...JSON.parse(new TextDecoder().decode(saved)) } as Project;
-      if (project.format <= PROJECT_FORMAT) return { project, assets, foreign: false };
+      if (project.format <= PROJECT_FORMAT) {
+        // Chapters listed in editor.json are rebuilt on save. Other folders may belong to the imported campaign.
+        const rebuilt = new Set((project.campaign ?? []).map((chapter) => chapter.chapter));
+        for (const [path, bytes] of Object.entries(originalAssets)) {
+          if (rebuilt.has(path.split('/')[0]) || (!project.raw && path.startsWith('mse-'))) continue;
+          assets[path] = bytes;
+        }
+        return { project, assets, foreign: false };
+      }
     } catch {
       // a broken editor.json: read the scenario itself
     }
   }
-  return { project: fromForeign(s), assets, foreign: true };
+  return { project: fromForeign(s), assets: originalAssets, foreign: true };
 }
 
 function fromForeign(s: Scenario): Project {

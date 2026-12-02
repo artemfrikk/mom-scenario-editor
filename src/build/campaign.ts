@@ -46,7 +46,9 @@ export function chaptersOf(p: Project): Project[] {
 }
 
 // A new chapter: an empty scenario with the next free id.
-export function newChapter(chapters: Project[]): Project {
-  const n = Math.max(1, ...chapters.map((c) => Number((c.chapter ?? 'ch1').slice(2)) || 1)) + 1;
+export function newChapter(chapters: Project[], assets: Assets = {}): Project {
+  const folders = new Set(Object.keys(assets).filter((path) => path.includes('/')).map((path) => path.split('/')[0].toLowerCase()));
+  let n = Math.max(1, ...chapters.map((c) => Number((c.chapter ?? 'ch1').slice(2)) || 1)) + 1;
+  while (folders.has('ch' + n)) n++;
   return { ...newProject(), chapter: 'ch' + n, chapterTitle: `Глава ${chapters.length + 1}`, title: chapters[0]?.title ?? '' };
 }

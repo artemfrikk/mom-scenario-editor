@@ -1,14 +1,16 @@
 // The steps around the map: the scenario card, the prologue, the endings, the check and the play-through.
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import catalog from '../content/catalog.json';
 import type { Problem } from '../build/check';
 import { useProblems } from './problems';
-import { compile, LANG, usedPacks } from '../build/compile';
+import { usedPacks } from '../build/compile';
+import { compileCampaign } from '../build/campaign';
 import { ALL_PACKS, useOwned } from '../build/owned';
-import type { Project } from '../build/project';
+import { chapterPath, type Project } from '../build/project';
 import { useBuilder, type Step } from '../build/store';
-import { useStore } from '../store';
+import { previewChapter, rootChapter, type PreviewChapter } from '../build/preview';
+import { pieceForComponent } from '../build/solver';
 import { GameView } from '../ui/GameView';
 import { packName } from '../ui/options';
 import { Picker } from '../ui/widgets';
@@ -253,13 +255,43 @@ export function Problems({ compact = false }: { compact?: boolean }) {
 export function PlayStep() {
   const p = useBuilder((s) => s.project);
   const assets = useBuilder((s) => s.assets);
-  const scenario = useMemo(() => compile(p, assets), [p, assets]);
-  const current = useStore((s) => s.scenario);
-  // the play-through reads the compiled scenario from the game's store
-  useEffect(() => {
-    useStore.setState({ scenario, lang: LANG });
-  }, [scenario]);
-  return current === scenario ? <GameView extra={<WinCheck p={p} scenario={scenario} />} /> : null;
+  const savedChapters = useBuilder((s) => s.chapters);
+  const editing = useBuilder((s) => s.chapter);
+  const chapters = useMemo(() => {
+    const list = [...savedChapters];
+    list[editing] = p;
+    return list;
+  }, [savedChapters, editing, p]);
+  const root = useMemo(() => compileCampaign(chapters, assets), [chapters, assets]);
+  const initial = useMemo(() => (editing && p.chapter ? previewChapter(root, chapterPath(p.chapter)) : undefined) ?? rootChapter(root), [root, editing, p.chapter]);
+  const indexOf = (chapter: PreviewChapter) => chapters.findIndex((entry, i) => chapterPath(i === 0 ? 'ch1' : entry.chapter ?? '') === chapter.path);
+  const showMap = (chapter: PreviewChapter, selected: { kind: 'piece' | 'room'; id: string } | null = null) => {
+    const st = useBuilder.getState();
+    const index = indexOf(chapter);
+    if (index >= 0) st.goChapter(index);
+    st.setStep('map');
+    st.select(selected);
+  };
+  return (
+    <GameView
+      root={root}
+      initial={initial}
+      leave={showMap}
+      openMap={(chapter, name) => {
+        const project = chapters[indexOf(chapter)];
+        if (!project) return false;
+        const piece = pieceForComponent(project, name);
+        const room = project.rooms.find((r) => name === 'Tile' + r.id || name === 'EventOpen' + r.id);
+        if (piece) showMap(chapter, { kind: 'piece', id: piece.id });
+        else if (room) showMap(chapter, { kind: 'room', id: room.id });
+        return !!(piece || room);
+      }}
+      extra={(chapter, onReplay) => {
+        const project = chapters[indexOf(chapter)];
+        return project && <WinCheck p={project} scenario={chapter.scenario} onReplay={onReplay} onMap={(id) => showMap(chapter, { kind: 'piece', id })} />;
+      }}
+    />
+  );
 }
 
 export function OwnedDialog({ onClose }: { onClose: () => void }) {

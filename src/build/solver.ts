@@ -4,28 +4,32 @@
 // and the pieces nobody ever reaches.
 
 import type { Scenario } from '../format/scenario';
-import { buttonState, choose, defeat, endInvestigatorPhase, newGame, newRound, nextPhase, puzzleFinish, puzzleSolve, touch, type GameState } from '../model/game';
+import { buttonState, choose, closable, defeat, endInvestigatorPhase, newGame, newRound, nextPhase, puzzleFinish, puzzleSolve, touch, type GameState } from '../model/game';
 import { buttonsOf, getComponent, getText } from '../model/ops';
 import type { Piece, Project } from './project';
 
 export interface Move {
   kind: 'touch' | 'button' | 'puzzle' | 'defeat' | 'round';
-  target: string; // component name, monster index or ''
-  index: number; // the button
+  target: string; // component or spawn name, or '' when advancing the round
+  index: number; // the button or monster index
   label: string; // in words, for the author
 }
 
 export interface Trap {
   move: string; // the move after which victory is gone, in words
   path: string[]; // how to get there from the start
+  route: Move[]; // includes the move entering the trap and all intermediate windows
+  piece?: string;
 }
 
 export interface Verdict {
   win: boolean;
   path: string[]; // a shortest way to victory, in words
+  route: Move[];
   rounds: number; // rounds the shortest way takes
   traps: Trap[];
   unreached: string[]; // pieces never used in any explored game, in words
+  unreachedPieces: string[]; // corresponding editor IDs
   states: number;
   complete: boolean; // every state was explored; otherwise the answers are "as far as I looked"
 }
@@ -33,12 +37,13 @@ export interface Verdict {
 const MAX_STATES = 20000;
 const WIN = 'EventWin';
 const rng = () => 0;
+export const solverGame = (s: Scenario) => newGame(s, ['Сыщик 1', 'Сыщик 2'], rng);
 
 interface Node {
   st: GameState;
   won: boolean;
   from: number; // the node it was first reached from
-  move: string; // the move that reached it
+  move: Move | null; // the move that reached it
   next: number[];
   open: boolean; // not expanded: the search stopped before it
 }
@@ -48,6 +53,7 @@ const keyOf = (n: { st: GameState; won: boolean }) => {
   return JSON.stringify([
     n.won,
     st.ended,
+    st.chapterTarget,
     st.current,
     st.stack,
     st.phase,
@@ -70,26 +76,28 @@ function movesOf(s: Scenario, st: GameState, lang: string, name: (component: str
     if (st.puzzle) return [{ kind: 'puzzle', target: st.current, index: 1, label: 'Решить головоломку' }];
     const c = getComponent(s, st.current);
     if (!c) return [];
-    const buttons = buttonsOf(c).filter((b) => buttonState(c, b.index, st.vars) === 'ok');
+    const buttons = c.type === 'Token' && !c.data.buttons?.trim() ? [] : buttonsOf(c).filter((b) => buttonState(c, b.index, st.vars) === 'ok');
     const many = buttons.length > 1;
-    return buttons.map((b) => {
+    const moves = buttons.map((b): Move => {
       const text = getText(s, lang, b.labelKey).trim() || b.labelRaw || `кнопка ${b.index}`;
-      return { kind: 'button', target: st.current!, index: b.index, label: many ? `${name(st.current!)}: «${text}»` : '' };
+      return { kind: 'button', target: c.name, index: b.index, label: many ? `${name(c.name)}: «${text}»` : '' };
     });
+    if (closable(c)) moves.push({ kind: 'button', target: c.name, index: 0, label: '' });
+    return moves;
   }
   if (st.phase !== 'investigator') return [{ kind: 'round', target: '', index: 0, label: '' }];
   const out: Move[] = [];
   for (const v of st.visible) {
     const c = getComponent(s, v);
-    if (!c || (c.type !== 'Token' && c.type !== 'Door') || !(parseInt(c.data.buttons ?? '0', 10) > 0)) continue;
+    if (!c || (c.type !== 'Token' && c.type !== 'Door' && c.type !== 'UI') || !buttonsOf(c).some((b) => b.targets.length)) continue;
     out.push({ kind: 'touch', target: v, index: 0, label: name(v) });
   }
-  st.monsters.forEach((m, i) => out.push({ kind: 'defeat', target: String(i), index: 0, label: `Победить: ${m.title || m.name}` }));
+  st.monsters.forEach((m, i) => out.push({ kind: 'defeat', target: m.spawn, index: i, label: `Победить: ${m.title || m.name}` }));
   out.push({ kind: 'round', target: '', index: 0, label: 'Закончить раунд' });
   return out;
 }
 
-function play(s: Scenario, st: GameState, m: Move): GameState {
+export function playMove(s: Scenario, st: GameState, m: Move): GameState {
   switch (m.kind) {
     case 'touch':
       return touch(s, st, m.target, rng);
@@ -98,7 +106,7 @@ function play(s: Scenario, st: GameState, m: Move): GameState {
     case 'puzzle':
       return puzzleFinish(s, puzzleSolve(st), rng);
     case 'defeat':
-      return defeat(s, st, Number(m.target), rng);
+      return defeat(s, st, m.index, rng);
     case 'round': {
       // the mythos phase with its windows is played as moves too; once it is quiet the round ends
       if (st.phase === 'investigator') return endInvestigatorPhase(s, st, rng);
@@ -110,21 +118,23 @@ function play(s: Scenario, st: GameState, m: Move): GameState {
 }
 
 // Words for a component: the piece it was made from, as the author knows it.
-function namer(p: Project, pieceName: (x: Piece) => string) {
-  return (component: string) => {
-    const id = component.replace(/^(Token|Spawn|EventAnswer|EventPass|EventFail|Event)/, '').replace(/(c\d+|If\w+|Else)$/, '');
-    const x = p.pieces.find((q) => q.id === id);
-    return x ? pieceName(x) : component;
-  };
+export function pieceForComponent(p: Project, component: string): Piece | undefined {
+  const mask = /^(Token|Door|Spawn|EventAnswer|EventPass|EventFail|EventLocked|EventDefeated|EventHorror|Event|Puzzle)/;
+  if (!mask.test(component)) return undefined;
+  const id = component.replace(mask, '');
+  return p.pieces.find((x) => x.id === id) ?? p.pieces.find((x) => id.startsWith(x.id) && /^(c\d+|If\w+|Else|Twin)$/.test(id.slice(x.id.length)));
 }
 
 export async function solve(p: Project, s: Scenario, pieceName: (x: Piece) => string, onProgress?: (states: number) => void): Promise<Verdict> {
   const lang = Object.keys(s.texts)[0] ?? '';
-  const name = namer(p, pieceName);
+  const name = (component: string) => {
+    const piece = pieceForComponent(p, component);
+    return piece ? pieceName(piece) : component;
+  };
   const loseRound = Math.min(20, ...(p.timeline ?? []).filter((t) => t.lose).map((t) => t.round + 1));
   const nodes: Node[] = [];
   const index = new Map<string, number>();
-  const add = (st: GameState, won: boolean, from: number, move: string): number => {
+  const add = (st: GameState, won: boolean, from: number, move: Move | null): number => {
     const k = keyOf({ st, won });
     const had = index.get(k);
     if (had !== undefined) return had;
@@ -132,8 +142,8 @@ export async function solve(p: Project, s: Scenario, pieceName: (x: Piece) => st
     index.set(k, nodes.length - 1);
     return nodes.length - 1;
   };
-  const first = newGame(s, ['A', 'B'], rng);
-  add(first, first.log.includes(WIN) || first.current === WIN, -1, '');
+  const first = solverGame(s);
+  add(first, first.log.includes(WIN) || first.current === WIN, -1, null);
   const used = new Set<string>();
   let complete = true;
   // breadth first, so the first victory found is a shortest one
@@ -148,11 +158,10 @@ export async function solve(p: Project, s: Scenario, pieceName: (x: Piece) => st
       continue;
     }
     for (const m of movesOf(s, n.st, lang, name)) {
-      if (m.kind === 'touch') used.add(m.target);
-      if (m.kind === 'defeat') used.add(n.st.monsters[Number(m.target)]?.spawn ?? '');
-      const st = play(s, { ...n.st, log: [] }, m);
+      if (m.kind === 'touch' || m.kind === 'defeat') used.add(m.target);
+      const st = playMove(s, { ...n.st, log: [] }, m);
       const won = n.won || st.log.includes(WIN) || st.current === WIN;
-      const j = add({ ...st, log: [] }, won, i, m.label);
+      const j = add({ ...st, log: [] }, won, i, m);
       if (j !== i && !n.next.includes(j)) n.next.push(j);
     }
     n.open = false;
@@ -182,14 +191,17 @@ export async function solve(p: Project, s: Scenario, pieceName: (x: Piece) => st
   }
 
   const pathTo = (i: number) => {
-    const out: string[] = [];
+    const route: Move[] = [];
     let rounds = 1;
     for (let k = i; k > 0 && nodes[k].from >= 0; k = nodes[k].from) {
-      if (nodes[k].move) out.push(nodes[k].move);
+      const move = nodes[k].move;
+      if (move) route.push(move);
     }
     for (let k = i; k >= 0; k = nodes[k].from) rounds = Math.max(rounds, nodes[k].st.round);
     // "Закончить раунд" twice in a row is one round ending in words
-    return { path: out.reverse().filter((m, j, a) => !(m === 'Закончить раунд' && a[j - 1] === m)), rounds };
+    route.reverse();
+    const labels = route.map((m) => m.label).filter(Boolean);
+    return { route, path: labels.filter((m, j) => !(m === 'Закончить раунд' && labels[j - 1] === m)), rounds };
   };
 
   const wonAt = nodes.findIndex((n) => n.won);
@@ -198,22 +210,27 @@ export async function solve(p: Project, s: Scenario, pieceName: (x: Piece) => st
   if (good.has(0)) {
     for (let i = 0; i < nodes.length && traps.length < 5; i++) {
       const n = nodes[i];
-      if (good.has(i) || n.from < 0 || !good.has(n.from) || !n.move || n.move === 'Закончить раунд') continue;
+      const move = n.move;
+      if (good.has(i) || n.from < 0 || !good.has(n.from) || !move?.label || move.kind === 'round') continue;
       if (n.st.ended) continue; // a lost game is not a trap: the author meant it
-      if (seen.has(n.move)) continue;
-      seen.add(n.move);
-      traps.push({ move: n.move, path: pathTo(n.from).path });
+      const key = `${move.target}:${move.index}:${move.label}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const approach = pathTo(n.from);
+      traps.push({ move: move.label, path: approach.path, route: [...approach.route, move], piece: pieceForComponent(p, move.target)?.id });
     }
   }
 
   const unreached: string[] = [];
+  const unreachedPieces: string[] = [];
   for (const x of p.pieces) {
     if (x.kind === 'start' || x.kind === 'mark') continue;
     const comp = (x.kind === 'monster' ? 'Spawn' : 'Token') + x.id;
     if (!getComponent(s, comp) || used.has(comp)) continue;
     unreached.push(name(comp));
+    unreachedPieces.push(x.id);
   }
 
-  const way = wonAt >= 0 ? pathTo(wonAt) : { path: [], rounds: 0 };
-  return { win: wonAt >= 0, path: way.path, rounds: way.rounds, traps, unreached, states: nodes.length, complete };
+  const way = wonAt >= 0 ? pathTo(wonAt) : { route: [], path: [], rounds: 0 };
+  return { win: wonAt >= 0, ...way, traps, unreached, unreachedPieces, states: nodes.length, complete };
 }

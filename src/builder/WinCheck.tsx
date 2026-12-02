@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import type { Scenario } from '../format/scenario';
 import type { Project } from '../build/project';
-import { solve, type Verdict } from '../build/solver';
+import { solve, type Move, type Verdict } from '../build/solver';
 import { kindInfo, monsterTitle, roomTitle } from './names';
 
-export function WinCheck({ p, scenario }: { p: Project; scenario: Scenario }) {
+export function WinCheck({ p, scenario, onReplay, onMap }: { p: Project; scenario: Scenario; onReplay: (moves: Move[]) => void; onMap: (piece: string) => void }) {
   const [busy, setBusy] = useState(0);
   const [v, setV] = useState<{ for: Scenario; verdict: Verdict } | null>(null);
   const run = async () => {
@@ -47,14 +47,15 @@ export function WinCheck({ p, scenario }: { p: Project; scenario: Scenario }) {
             </p>
           )}
           {r.win && (
-            <details>
-              <summary>Путь к победе</summary>
-              <ol>
-                {r.path.map((m, i) => (
-                  <li key={i}>{m}</li>
-                ))}
-              </ol>
-            </details>
+            <>
+              <button className="small" onClick={() => onReplay(r.route)}>Воспроизвести победу</button>
+              <details>
+                <summary>Путь к победе</summary>
+                <ol>
+                  {r.path.map((m, i) => <li key={i}>{m}</li>)}
+                </ol>
+              </details>
+            </>
           )}
           {r.traps.length > 0 && (
             <>
@@ -66,6 +67,10 @@ export function WinCheck({ p, scenario }: { p: Project; scenario: Scenario }) {
                   <li key={i}>
                     {t.move}
                     {t.path.length > 0 && <span className="hint"> · если до этого: {t.path.slice(-3).join(' → ')}</span>}
+                    <div className="row" style={{ flexWrap: 'wrap' }}>
+                      <button className="small" onClick={() => onReplay(t.route)}>Воспроизвести тупик</button>
+                      {t.piece && <button className="small ghost" onClick={() => onMap(t.piece!)}>На карте</button>}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -79,7 +84,10 @@ export function WinCheck({ p, scenario }: { p: Project; scenario: Scenario }) {
               </p>
               <ul>
                 {r.unreached.map((m, i) => (
-                  <li key={i}>{m}</li>
+                  <li key={i}>
+                    {m}{' '}
+                    <button className="small ghost" onClick={() => onMap(r.unreachedPieces[i])}>На карте</button>
+                  </li>
                 ))}
               </ul>
               <p className="hint">Комната с ними не открывается, монстра никто не зовёт, или замок не открыть.</p>

@@ -67,10 +67,11 @@ label.check { display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
 .row > .auto { flex: 0 0 auto; }
 
 /* layout */
-.app { display: grid; grid-template-rows: 52px 1fr; height: 100%; }
+.app { display: grid; grid-template: 52px minmax(0, 1fr) / minmax(0, 1fr); height: 100%; }
 .topbar {
   display: flex; align-items: center; gap: 10px; padding: 0 14px;
   background: var(--panel); border-bottom: 1px solid var(--line);
+  min-width: 0;
 }
 .brand { font-weight: 700; letter-spacing: 0.3px; color: var(--accent); white-space: nowrap; }
 .brand small { color: var(--muted); font-weight: 400; margin-left: 6px; }
@@ -78,6 +79,11 @@ label.check { display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
 @media (max-width: 1520px) { .brand small { display: none; } }
 @media (max-width: 1380px) { .topbar .tl { display: none; } .topbar { gap: 6px; padding: 0 10px; } }
 @media (max-width: 900px) { .brand { display: none; } }
+@media (max-width: 620px) {
+  .topbar { overflow-x: auto; scrollbar-width: thin; padding-inline: 5px; gap: 3px; }
+  .topbar > button { padding-inline: 8px; }
+  .topbar .resource-count, .topbar .save-word { display: none; }
+}
 .topbar .title { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .title b { color: var(--text); }
 .main { display: grid; grid-template-columns: 200px 1fr 360px; min-height: 0; }
@@ -565,7 +571,7 @@ button.tk.add { cursor: pointer; border-style: dashed; color: var(--err); }
 .puzzle-window .code-board .code-slot { background: #1b1612; }
 
 /* ---------- constructor ---------- */
-.builder { display: grid; grid-template-columns: 210px 1fr; min-height: 0; }
+.builder { display: grid; grid-template-columns: 210px minmax(0, 1fr); min-height: 0; }
 .steps-nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
 .steps-nav > button { text-align: left; background: transparent; border: none; padding: 10px 12px; display: flex; gap: 10px; align-items: center; }
 .steps-nav > button:hover { background: var(--panel-2); }
@@ -659,7 +665,7 @@ button.link { background: none; border: none; padding: 4px 0; color: var(--accen
 .wh-btn { margin: 14px auto 0; width: max-content; padding: 6px 22px; background: #2a1d10; color: #e9dfc8; border-radius: 4px; font-family: inherit; }
 
 @media (max-width: 1100px) {
-  .builder { grid-template-columns: 64px 1fr; }
+  .builder { grid-template-columns: 64px minmax(0, 1fr); }
   .steps-nav .lbl, .steps-nav .problems { display: none; }
   .steps-nav { padding: 12px 4px; }
   .steps-nav > button { flex-direction: column; gap: 2px; padding: 8px 4px; font-size: 20px; }

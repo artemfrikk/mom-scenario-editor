@@ -1,14 +1,12 @@
 import catalog from '../content/catalog.json';
 import type { Scenario } from '../format/scenario';
-import { localName, useImages } from '../images';
+import { localName, tokenImage, useImages } from '../images';
 import { takenSides } from '../model/tiles';
 import { tokenLabel } from './labels';
 import type { Option } from './widgets';
 
-// "Прихожая · Hall" once the player's Valkyrie texts are connected, plain "Hall" before that.
 export function labelOf(name: string, key: string | undefined): string {
-  const ru = localName(useImages.getState().names, key);
-  return ru && ru !== name ? `${ru} · ${name}` : name;
+  return localName(useImages.getState().names, key) ?? name;
 }
 
 export const packName = Object.fromEntries(catalog.packs.map((p) => [p.id, p.name]));
@@ -27,7 +25,7 @@ export function freeTileOptions(s: Scenario, except?: string): Option[] {
   return TILE_OPTIONS.filter((o) => !taken.has(o.value));
 }
 
-export const TOKEN_OPTIONS: Option[] = catalog.tokens.map((t) => ({ value: t.id, label: tokenLabel(t.id), note: packName[t.pack] }));
+export const TOKEN_OPTIONS: Option[] = catalog.tokens.map((t) => ({ value: t.id, label: tokenLabel(t.id), note: packName[t.pack], image: tokenImage(t.id) }));
 export const ITEM_OPTIONS: Option[] = catalog.items.map((t) => ({
   value: t.id,
   get label() {

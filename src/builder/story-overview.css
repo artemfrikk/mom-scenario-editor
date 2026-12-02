@@ -1,0 +1,68 @@
+.story-overview {
+  height: 100%;
+  overflow: auto;
+  padding: clamp(16px, 4vw, 36px);
+  overflow-wrap: anywhere;
+}
+
+.story-overview-content {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+
+.story-overview h1 { font-size: 1.9rem; margin: 0 0 1.4rem; }
+.story-overview h1:focus { outline: none; }
+.story-overview h2 { font-size: 1.2rem; margin: 1.8rem 0 0.8rem; }
+.story-overview h3 { font-size: 1.08rem; margin: 0; }
+.story-overview h4 { font-size: 0.95rem; margin: 0; }
+
+.story-overview-chapters, .story-overview-marks, .story-overview-actions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+}
+
+.story-overview-chapters { gap: 12px; }
+.story-overview-chapter {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+
+.story-overview-chapter-head, .story-overview-route {
+  display: flex;
+  gap: 5px 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.story-overview-chapter-head { margin-bottom: 10px; }
+.story-overview-endings, .story-overview-mark-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 12px 22px;
+}
+
+.story-overview-ending { border-top: 1px solid var(--line); padding-top: 8px; }
+.story-overview-ending-copy { color: var(--muted); line-height: 1.45; margin: 6px 0 10px; }
+.story-overview-actions { gap: 6px; margin-top: 5px; }
+.story-overview-action { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.story-overview-warning { color: var(--warn); font-size: 0.9rem; }
+.story-overview-mark { padding: 12px 0; border-top: 1px solid var(--line); }
+.story-overview-mark h3 { margin-bottom: 8px; }
+
+.story-overview-link {
+  max-width: 100%;
+  padding: 3px 4px;
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  text-underline-offset: 3px;
+}
+
+.story-overview-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

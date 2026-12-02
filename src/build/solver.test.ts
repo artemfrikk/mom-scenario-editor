@@ -2,18 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { compile } from './compile';
 import { exampleScenario } from './examples';
 import { newProject, type Piece, type Project } from './project';
-import { solve } from './solver';
+import { playMove, solve, solverGame } from './solver';
 
 const name = (x: Piece) => `${x.kind}:${x.title || x.id}`;
 
 describe('can the investigators win', () => {
   it('finds a way through the example house', async () => {
     const p = exampleScenario();
-    const v = await solve(p, compile(p), name);
+    const s = compile(p);
+    const v = await solve(p, s, name);
     expect(v.win).toBe(true);
     expect(v.complete).toBe(true);
     expect(v.path.length).toBeGreaterThan(3);
     expect(v.traps).toEqual([]);
+    expect(v.route.some((m) => !m.label)).toBe(true);
+    const game = v.route.reduce((st, m) => playMove(s, st, m), solverGame(s));
+    expect(game.current === 'EventWin' || game.log.includes('EventWin')).toBe(true);
   });
 
   it('finds the answer after which victory is gone, and what nobody reaches', async () => {
@@ -50,9 +54,15 @@ describe('can the investigators win', () => {
       ],
       nextId: 10,
     };
-    const v = await solve(p, compile(p), name);
+    const s = compile(p);
+    const v = await solve(p, s, name);
     expect(v.win).toBe(true);
     expect(v.traps.map((t) => t.move)).toEqual(['npc:Дворецкий: «Бросить»']);
     expect(v.unreached).toContain('monster:Культист');
+    expect(v.unreachedPieces[v.unreached.indexOf('monster:Культист')]).toBe('P6');
+    const trap = v.traps[0];
+    expect(trap.piece).toBe('P2');
+    const game = trap.route.reduce((st, m) => playMove(s, st, m), solverGame(s));
+    expect(game.log).toContain('EventAnswerP2c2');
   });
 });

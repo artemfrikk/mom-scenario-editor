@@ -7,7 +7,7 @@ import { imageUrl, useImages } from '../images';
 import { roomAt, type Sizes } from '../build/board';
 import { addPiece, addRoom, flipRoom, rotateRoom } from '../build/edit';
 import { reverseOf } from '../model/tiles';
-import { useOwned } from '../build/owned';
+import { ALL_PACKS, useOwned } from '../build/owned';
 import { deletePiece, deleteRoom, piecesIn, roomOf, startRoom, updateRoom, type PieceKind, type Project } from '../build/project';
 import { useBuilder } from '../build/store';
 import { Board, type BoardApi } from './Board';
@@ -17,6 +17,7 @@ import { PaceBar } from './Pace';
 import { placeScene, SCENES } from '../build/scenes';
 import { SoundPick } from './Sound';
 import { HelpWithText, MoodIdeas, SoundIdeas } from './Mood';
+import { tokenIcon } from '../ui/labels';
 
 type Tab = 'rooms' | 'things' | 'scenes' | 'people' | 'monsters';
 type Grab = { what: 'tile' | 'piece' | 'scene'; kind?: PieceKind; look: string; icon: string; label: string };
@@ -128,7 +129,9 @@ export function MapStep() {
 function Palette({ p, onPlace, board, hasRoom }: { p: Project; onPlace: (g: Grab, at: { x: number; y: number } | null) => void; board: React.RefObject<BoardApi | null>; hasRoom: boolean }) {
   const [tab, setTab] = useState<Tab>(p.rooms.length ? 'things' : 'rooms');
   const [query, setQuery] = useState('');
-  const owned = useOwned((s) => s.packs);
+  const ownedPacks = useOwned((s) => s.packs);
+  const [allBoxes, setAllBoxes] = useState(false);
+  const owned = allBoxes ? ALL_PACKS : ownedPacks;
   const urls = useImages((s) => s.urls);
   useImages((s) => s.names);
   const [ghost, setGhost] = useState<{ g: Grab; x: number; y: number } | null>(null);
@@ -207,6 +210,9 @@ function Palette({ p, onPlace, board, hasRoom }: { p: Project; onPlace: (g: Grab
         ))}
       </div>
       <input className="pal-search" placeholder="Поиск…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {ownedPacks.length < ALL_PACKS.length && (
+        <label className="hint pal-hint"><input type="checkbox" checked={allBoxes} onChange={(e) => setAllBoxes(e.target.checked)} /> Все коробки</label>
+      )}
       <div className="hint pal-hint">
         {tab === 'rooms' ? 'Перетащите комнату на поле или нажмите, чтобы поставить рядом.' : tab === 'scenes' ? 'Готовая сцена со всеми связями. Перетащите в комнату или нажмите, чтобы положить в выбранную.' : hasRoom ? 'Перетащите в комнату или нажмите, чтобы положить в выбранную.' : 'Перетащите в комнату на карте.'}
       </div>
@@ -220,7 +226,7 @@ function Palette({ p, onPlace, board, hasRoom }: { p: Project; onPlace: (g: Grab
             ))}
             <div className="pal-sub">Метки на карте</div>
             {MARK_TOKENS.filter((t) => owned.includes(packOf(t) ?? 'MoMBase') && match(tokenTitle(t))).map((t) => (
-              <Item key={t} g={{ what: 'piece', kind: 'mark', look: t, icon: '🌑', label: tokenTitle(t) }} image={imageOf(t)} />
+              <Item key={t} g={{ what: 'piece', kind: 'mark', look: t, icon: tokenIcon(t), label: tokenTitle(t) }} image={imageOf(t)} />
             ))}
           </>
         )}
