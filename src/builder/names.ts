@@ -1,7 +1,7 @@
 // Names of game pieces in Russian when the player's Valkyrie texts are connected, else the catalog name.
 
 import catalog from '../content/catalog.json';
-import { localName, useImages } from '../images';
+import { localName, tokenImage, useImages } from '../images';
 import { roomLabelOf } from '../build/check';
 import type { PieceKind, Project } from '../build/project';
 import { reverseOf } from '../model/tiles';
@@ -22,7 +22,7 @@ export const itemTitle = (id: string) => ru(items.get(id)?.nameKey) ?? items.get
 export const roomTitle = (p: Project, id: string) => roomLabelOf(p, id, tileTitle);
 
 export const imageOf = (look: string): string | undefined =>
-  (tiles.get(look) ?? monsters.get(look) ?? items.get(look) ?? tokens.get(look) as { image?: string } | undefined)?.image;
+  (tiles.get(look) ?? monsters.get(look) ?? items.get(look))?.image ?? (look.startsWith('Token') ? tokenImage(look) : undefined);
 
 export const packOf = (id: string): string | undefined => (tiles.get(id) ?? monsters.get(id) ?? items.get(id) ?? tokens.get(id))?.pack;
 
@@ -51,12 +51,11 @@ export const kindInfo = (k: PieceKind): KindInfo =>
       ? { kind: 'monster', icon: '👹', title: 'Монстр', hint: 'Появляется с комнатой или по сигналу.', token: '' }
       : { kind: 'mark', icon: '🌑', title: 'Метка на карте', hint: 'Тьма, огонь, завал: просто лежит на карте.', token: 'TokenDarkness' });
 
-const GENERIC = new Set(['TokenSearch', 'TokenInteract', 'TokenExplore', 'TokenSight', 'TokenInvestigators', 'TokenClue']);
-const MARK = /Darkness|Fire|Barricade|Rubble|Overgrowth|Water|Rift|Sewer|Trapdoor/;
-const SKIP = /Door|Wall|Secret|Temple/;
+const GENERIC = new Set(KINDS.map((kind) => kind.token));
+const MARK = /^Token(?:Clue|Darkness|Fire|Barricade|Rubble|Overgrowth|Water|Rift|Sewer|Trapdoor|Door|Wall|Secret|Temple)/;
 
 export const MARK_TOKENS = catalog.tokens.filter((t) => MARK.test(t.id)).map((t) => t.id);
-export const NPC_TOKENS = catalog.tokens.filter((t) => !GENERIC.has(t.id) && !MARK.test(t.id) && !SKIP.test(t.id)).map((t) => t.id);
+export const NPC_TOKENS = catalog.tokens.filter((t) => !GENERIC.has(t.id) && !MARK.test(t.id)).map((t) => t.id);
 
 export const tokenTitle = (id: string) => tokenLabel(id);
 

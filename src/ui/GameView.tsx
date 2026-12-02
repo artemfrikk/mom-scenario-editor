@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { factLabel } from '../model/facts';
 import {
   adjustClues,
@@ -24,7 +24,9 @@ import {
   type GameState,
 } from '../model/game';
 import { buttonLabel, buttonsOf, getComponent, getText, resolveText } from '../model/ops';
-import type { QComponent } from '../format/scenario';
+import { defaultLanguage, type QComponent, type Scenario } from '../format/scenario';
+import { continuePreview, rootChapter, type PreviewChapter, type PreviewFrame } from '../build/preview';
+import { playMove, solverGame, type Move } from '../build/solver';
 import catalog from '../content/catalog.json';
 import { assetUrl, soundUrl } from '../assets';
 import { useStore } from '../store';
@@ -37,8 +39,8 @@ import { MapView } from './MapView';
 import { labelOf, plainText, previewHtml } from './options';
 
 // How a {c:Name} in a window is called: a Spawn by its monster, in Russian when the game's texts are connected.
-function windowLabel(spawnName: string): string | undefined {
-  const c = useStore.getState().scenario.components.find((x) => x.name === spawnName);
+function windowLabel(s: Scenario, spawnName: string): string | undefined {
+  const c = getComponent(s, spawnName);
   if (c?.type === 'Tile') {
     const tile = catalog.tiles.find((x) => x.id === c.data.side);
     return tile ? labelOf(tile.name, tile.nameKey).split(' · ')[0] : undefined;
@@ -53,17 +55,27 @@ const PHASE = { investigator: 'ход сыщиков', mythos: 'фаза миф�
 const monsterImage = (id: string) => catalog.monsters.find((m) => m.id === id);
 
 // Play the scenario right here: rounds, event windows, monsters, items and the board, as Valkyrie does it.
-export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
-  const s = useStore((st) => st.scenario);
-  const lang = useStore((st) => st.lang);
+export function GameView({
+  root, initial, extra, openMap, leave,
+}: {
+  root: Scenario;
+  initial: PreviewChapter;
+  extra: (chapter: PreviewChapter, onReplay: (moves: Move[]) => void) => ReactNode;
+  openMap: (chapter: PreviewChapter, component: string) => boolean;
+  leave: (chapter: PreviewChapter) => void;
+}) {
   const facts = useStore((st) => st.facts);
-  const select = useStore((st) => st.select);
-  const setView = useStore((st) => st.setView);
+  const [start, setStart] = useState(initial);
+  const [frame, setFrame] = useState<PreviewFrame | null>(null);
+  const chapter = frame?.chapter ?? start;
+  const game = frame?.game ?? null;
+  const s = chapter.scenario;
+  const lang = s.texts.Russian ? 'Russian' : defaultLanguage(s);
   const min = Math.max(1, Number(s.quest.minhero) || 1);
   const max = Math.max(min, Number(s.quest.maxhero) || 5);
   const [names, setNames] = useState<string[]>(() => Array.from({ length: Math.min(max, Math.max(min, 2)) }, (_, i) => `Сыщик ${i + 1}`));
-  const [game, setGame] = useState<GameState | null>(null);
-  const [history, setHistory] = useState<GameState[]>([]);
+  const [history, setHistory] = useState<PreviewFrame[]>([]);
+  const [replay, setReplay] = useState<{ route: Move[]; index: number; auto: boolean } | null>(null);
   const [muted, setMuted] = useState(() => {
     try {
       return localStorage.getItem('mse-muted') === '1';
@@ -72,10 +84,16 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
     }
   });
   const music = useRef<HTMLAudioElement | null>(null);
+  const musicChapter = useRef('');
   const cue = game?.cue;
   const over = game === null;
   // Sounds and music the events ask for, taken from the scenario's own files. Only a new cue plays, not a changed mute or language.
   useEffect(() => {
+    if (musicChapter.current !== chapter.path) {
+      music.current?.pause();
+      music.current = null;
+      musicChapter.current = chapter.path;
+    }
     if (!cue) return;
     const effect = cue.audio && !muted ? soundUrl(s, cue.audio, lang) : undefined;
     if (effect) new Audio(effect).play().catch(() => {});
@@ -91,7 +109,7 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
       }
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [cue?.id]);
+  }, [cue?.id, chapter.path]);
   useEffect(() => {
     if (muted || over) music.current?.pause();
   }, [muted, over]);
@@ -101,10 +119,34 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
   const [kitCount, setKitCount] = useState(3);
   const [picked, setPicked] = useState<string[]>([]);
 
-  const act = (fn: (g: GameState) => GameState) => {
-    if (!game) return;
-    setHistory((h) => [...h.slice(-100), game]);
-    setGame(fn(game));
+  const act = useCallback((fn: (g: GameState) => GameState, duringReplay = false) => {
+    if (!frame) return;
+    const game = fn(frame.game);
+    if (game === frame.game) return;
+    if (!duringReplay) setReplay(null);
+    setHistory((h) => [...h.slice(-100), frame]);
+    setFrame(continuePreview(root, { chapter: frame.chapter, game }));
+  }, [frame, root]);
+  const startReplay = (route: Move[]) => {
+    setHistory([]);
+    setFrame({ chapter: start, game: solverGame(start.scenario) });
+    setReplay({ route, index: 0, auto: route.length > 0 });
+  };
+  const replayNext = useCallback(() => {
+    if (!replay || replay.index >= replay.route.length) return;
+    const index = replay.index + 1;
+    act((g) => playMove(s, g, replay.route[replay.index]), true);
+    setReplay({ ...replay, index, auto: replay.auto && index < replay.route.length });
+  }, [act, replay, s]);
+  useEffect(() => {
+    if (!replay?.auto) return;
+    const timer = window.setTimeout(replayNext, 600);
+    return () => window.clearTimeout(timer);
+  }, [replay?.auto, replayNext]);
+  const restart = () => {
+    setReplay(null);
+    setFrame(null);
+    setHistory([]);
   };
 
   if (!game) {
@@ -113,6 +155,21 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
         <h1>Играть</h1>
         <div className="lead">Сценарий запускается прямо здесь. Нажимайте кнопки в окнах, трогайте жетоны и двери на карте, ведите раунды.</div>
         <div className="card" style={{ maxWidth: 520 }}>
+          {initial.path !== 'quest.ini' && (
+            <label className="field">
+              <span>Откуда начать</span>
+              <select value={start.path} onChange={(e) => {
+                const next = e.target.value === 'quest.ini' ? rootChapter(root) : initial;
+                const low = Math.max(1, Number(next.scenario.quest.minhero) || 1);
+                const high = Math.max(low, Number(next.scenario.quest.maxhero) || 5);
+                setNames(Array.from({ length: Math.max(low, Math.min(high, names.length)) }, (_, i) => names[i] ?? `Сыщик ${i + 1}`));
+                setStart(next);
+              }}>
+                <option value="quest.ini">Первая глава кампании</option>
+                <option value={initial.path}>{initial.title}</option>
+              </select>
+            </label>
+          )}
           <b>Сколько сыщиков играет?</b>
           <div className="row" style={{ margin: '10px 0' }}>
             {Array.from({ length: max - min + 1 }, (_, i) => min + i).map((n) => (
@@ -186,13 +243,14 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
             onClick={() => {
               setHistory([]);
               const items = kit === 'random' ? randomItems(kitCount) : kit === 'pick' ? picked : [];
-              setGame(newGame(s, names.map((n, i) => n.trim() || `Сыщик ${i + 1}`), Math.random, { clues, items }));
+              const game = newGame(s, names.map((n, i) => n.trim() || `Сыщик ${i + 1}`), Math.random, { clues, items });
+              setFrame(continuePreview(root, { chapter: start, game }));
             }}
           >
             ▶ Начать игру
           </button>
         </div>
-        {extra}
+        {extra(start, startReplay)}
       </div>
     );
   }
@@ -214,8 +272,8 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
   return (
     <div className="game">
       <div className="game-map">
-        <GameUi game={game} onPress={busy || game.ended ? undefined : (n) => act((g) => touch(s, g, n))} />
-        <MapView embedded only={game.visible} onPick={busy || game.ended ? undefined : (n) => act((g) => touch(s, g, n))} />
+        <GameUi key={`ui:${chapter.path}`} s={s} lang={lang} game={game} onPress={busy || game.ended ? undefined : (n) => act((g) => touch(s, g, n))} />
+        <MapView key={`map:${chapter.path}`} embedded scenario={s} language={lang} only={game.visible} monsters={game.monsters} onPick={busy || game.ended ? undefined : (n) => act((g) => touch(s, g, n))} />
         {current?.type === 'Puzzle' && game.puzzle && (
           <PuzzleWindow
             s={s}
@@ -243,7 +301,7 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
                 </div>
               </div>
             )}
-            <div className="game-text" dangerouslySetInnerHTML={{ __html: previewHtml(windowText(s, game, lang, current.name, windowLabel)) || '<i>Текст не написан</i>' }} />
+            <div className="game-text" dangerouslySetInnerHTML={{ __html: previewHtml(windowText(s, game, lang, current.name, (name) => windowLabel(s, name))) || '<i>Текст не написан</i>' }} />
             <div className="play-buttons">
               {buttonsOf(current).filter(() => !(current.type === 'Token' && !(current.data.buttons ?? '').trim())).map((b) => {
                 const state = buttonState(current, b.index, game.vars);
@@ -265,20 +323,34 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
         )}
         {game.ended && (
           <div className="game-window">
-            <div className="game-title">🏁 Сценарий завершён</div>
-            <p>Раундов сыграно: {game.round}. Побеждено монстров и найденное смотрите в журнале справа.</p>
+            <div className="game-title">{game.chapterTarget ? 'Не удалось открыть следующую главу' : 'Сценарий завершён'}</div>
+            <p>{game.chapterTarget ? game.chapterTarget : `Раундов в этой главе: ${game.round}.`}</p>
             <div className="row">
-              <button className="primary" onClick={() => setGame(null)}>
+              <button className="primary" onClick={restart}>
                 Сыграть ещё раз
               </button>
-              <button onClick={() => setView('story')}>Вернуться к редактированию</button>
+              <button onClick={() => leave(chapter)}>Вернуться к редактированию</button>
             </div>
           </div>
         )}
       </div>
 
       <aside className="game-side">
+        {replay && (
+          <div className="card">
+            <b aria-live="polite">Маршрут проверки · {replay.index} из {replay.route.length}</b>
+            <p className="hint">{replay.index === replay.route.length ? 'Маршрут пройден. Можно продолжить вручную.' : replay.route[replay.index].label || 'Продолжить событие'}</p>
+            {replay.index < replay.route.length && (
+              <div className="row" style={{ flexWrap: 'wrap' }}>
+                <button className="small" onClick={() => setReplay({ ...replay, auto: !replay.auto })}>{replay.auto ? 'Пауза' : 'Продолжить'}</button>
+                <button className="small" disabled={replay.auto} onClick={replayNext}>Следующий шаг</button>
+                <button className="small" onClick={() => setReplay(null)}>Играть вручную</button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="card">
+          <div className="hint" aria-live="polite">{chapter.title}</div>
           <b>
             Раунд {game.round} · {PHASE[game.phase]}
           </b>
@@ -386,21 +458,24 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
             <b>Для автора</b>
           </summary>
           <div className="row" style={{ margin: '8px 0', flexWrap: 'wrap' }}>
-            <button className="small" disabled={!history.length} onClick={() => setHistory((h) => (setGame(h[h.length - 1]), h.slice(0, -1)))}>
+            <button className="small" disabled={!history.length} onClick={() => {
+              setFrame(history[history.length - 1]);
+              setHistory(history.slice(0, -1));
+              if (replay) setReplay({ ...replay, auto: false, index: Math.max(0, replay.index - 1) });
+            }}>
               ↶ Шаг назад
             </button>
-            <button className="small" onClick={() => setGame(null)}>
+            <button className="small" onClick={restart}>
               Начать сначала
             </button>
             {game.current && (
               <button
                 className="small"
                 onClick={() => {
-                  select(game.current);
-                  setView('story');
+                  if (game.current && !openMap(chapter, game.current)) leave(chapter);
                 }}
               >
-                Открыть событие в редакторе
+                Открыть на карте
               </button>
             )}
           </div>
@@ -419,9 +494,7 @@ export function GameView({ extra }: { extra?: React.ReactNode } = {}) {
 }
 
 // Screen elements of the scenario (the intro screen, for example). They sit over the map; sizes are fractions of the map height.
-function GameUi({ game, onPress }: { game: GameState; onPress?: (name: string) => void }) {
-  const s = useStore((st) => st.scenario);
-  const lang = useStore((st) => st.lang);
+function GameUi({ s, lang, game, onPress }: { s: Scenario; lang: string; game: GameState; onPress?: (name: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [h, setH] = useState(600);
   useEffect(() => {

@@ -1,141 +1,119 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { ALL_PACKS } from '../build/owned';
+import { imageCoverage } from '../imageLibrary';
 import { canPickFolder, importPath, pickFolder, useImages, valkyrieRoot } from '../images';
 import { useImagesDialog } from './imagesDialogStore';
 
-const DEFAULT_PROGRAM = 'D:\\Valkyrie';
-const programPath = (_root: string) => DEFAULT_PROGRAM + '\\Valkyrie_Data\\StreamingAssets\\content\\MoM';
-
-// The toolbar button that shows the state of the pictures and reopens the dialog.
 export function ImagesButton() {
   const status = useImages((s) => s.status);
   const count = useImages((s) => s.count);
   const found = useImages((s) => s.found);
   const show = useImagesDialog((s) => s.show);
-  if (status === 'loading') return <button disabled>🖼<span className="tl"> Копирую картинки…</span> {found}</button>;
-  if (status === 'ready') {
-    return (
-      <button className="ghost" onClick={show} title="Картинки игры подключены. Нажмите, чтобы выбрать другую папку.">
-        🖼<span className="tl"> Картинки:</span> {count}
-      </button>
-    );
-  }
+  if (status === 'loading') return <button onClick={show} aria-label="Загрузка ресурсов">🖼<span className="tl"> Загрузка ресурсов</span><span className="resource-count"> {found}</span></button>;
   return (
-    <button onClick={show} title="Тайлы, монстры и предметы будут выглядеть как в игре">
-      🖼<span className="tl"> Подключить картинки</span>
+    <button className={count ? 'ghost' : ''} onClick={show} title="Подключить картинки и названия игровых компонентов" aria-label="Игровые ресурсы">
+      🖼<span className="tl">{count ? ' Ресурсы' : ' Подключить ресурсы'}</span>{count > 0 && <span className="resource-count"> {count}</span>}
     </button>
   );
 }
 
-// `auto` asks for the pictures on its own the first time the map is opened.
 export function ImagesDialog({ auto }: { auto: boolean }) {
   const status = useImages((s) => s.status);
   const found = useImages((s) => s.found);
   const error = useImages((s) => s.error);
+  const urls = useImages((s) => s.urls);
   const fromFiles = useImages((s) => s.fromFiles);
-  const hasTokens = useImages((s) => 'search_token' in s.urls);
+  const fromArchive = useImages((s) => s.fromArchive);
   const open = useImagesDialog((s) => s.open);
   const dismissed = useImagesDialog((s) => s.dismissed);
   const hide = useImagesDialog((s) => s.hide);
   const show = useImagesDialog((s) => s.show);
-  const before = useRef(status);
+  const archive = useRef<HTMLInputElement>(null);
+  const folder = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
   const [root, setRoot] = useState(valkyrieRoot);
   const imgPath = importPath(root);
-  const [otherChosen, setOther] = useState(false);
-  const other = otherChosen || !canPickFolder() || !!error;
-
+  const coverage = useMemo(() => imageCoverage(urls, ALL_PACKS), [urls]);
+  const loading = status === 'loading';
   const visible = open || (auto && status === 'none' && !dismissed);
-
-  // Right after the import folder is read, offer the second step if the token icons are still missing.
-  useEffect(() => {
-    if (before.current === 'loading' && status === 'ready' && !hasTokens) show();
-    before.current = status;
-  }, [status, hasTokens, show]);
-
-  // Close by itself once the pictures are in.
-  useEffect(() => {
-    if (status === 'ready' && hasTokens && open) useImagesDialog.setState({ open: false });
-  }, [status, hasTokens, open]);
-
   if (!visible) return null;
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(imgPath);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      // clipboard may be blocked; the path is on screen anyway
+      // The path can also be selected and copied manually.
     }
   };
 
   return (
     <div className="modal-backdrop">
-      <div className="modal" role="dialog" aria-label="Подключение картинок игры">
-        <h2>Подключите картинки и названия игры</h2>
-        <p>
-          Чтобы тайлы, монстры и предметы выглядели как в игре и назывались по-русски, редактору нужны картинки и тексты из вашей Valkyrie.
-          Они никуда не загружаются: браузер сохраняет копию у себя, и в следующий раз спрашивать не придётся.
-        </p>
-        <ol>
-          <li>Нажмите «Выбрать папку с картинками».</li>
-          <li>
-            В окне выбора вставьте в адресную строку путь к папке import и нажмите Enter, затем «Выбор папки». Папка Valkyrie
-            может лежать в AppData (по умолчанию) или в той, которую вы выбрали сами, например D:\Valkyrie. Впишите сюда свою:
-            <div className="path">
-              <input value={root} onChange={(e) => setRoot(e.target.value)} aria-label="Папка Valkyrie" />
-            </div>
-            <div className="path">
-              <code>{imgPath}</code>
-              <button className="small" onClick={copy}>
-                {copied ? 'Скопировано' : 'Копировать'}
-              </button>
-            </div>
-            <div className="hint">Нужна папка import внутри MoM: в ней лежат и картинки (img), и тексты (text). Можно выбрать и одну папку img: картинки загрузятся, но русских названий не будет.</div>
-          </li>
-        </ol>
-        {status === 'ready' && !hasTokens && canPickFolder() && (
-          <div className="hint" style={{ marginBottom: 10 }}>
-            <b>Шаг 2: значки жетонов.</b> Они лежат не в import, а в самой программе Valkyrie. Нажмите кнопку ниже и выберите папку
-            <code> {programPath(root)}</code> (если Valkyrie стоит не в {DEFAULT_PROGRAM}, найдите папку Valkyrie_Data\StreamingAssets\content\MoM
-            там, где она установлена).
-            <div className="row" style={{ marginTop: 8 }}>
-              <button className="primary" onClick={() => void pickFolder('valkyrie-app')}>
-                Выбрать папку со значками жетонов
-              </button>
-            </div>
-          </div>
-        )}
-        {status === 'loading' && <div className="hint">Копирую картинки… найдено {found}</div>}
-        {error && <div className="error">{error}</div>}
-        <div className="row" style={{ marginTop: 14 }}>
-          {canPickFolder() && (
-            <button className="primary" disabled={status === 'loading'} onClick={() => void pickFolder()}>
-              Выбрать папку с картинками
-            </button>
-          )}
-          <button className="auto ghost" onClick={hide}>
-            Не сейчас
-          </button>
+      <div className="modal settings" role="dialog" aria-modal="true" aria-labelledby="resource-dialog-title">
+        <h2 id="resource-dialog-title">Игровые ресурсы</h2>
+        <p>Откройте ZIP или выберите папку с распакованными файлами. Редактор сохранит изображения и названия в этом браузере.</p>
+        <div className="row">
+          <button className="primary" disabled={loading} onClick={() => archive.current?.click()}>Открыть ZIP</button>
+          <button disabled={loading} onClick={() => folder.current?.click()}>Выбрать папку с ресурсами</button>
         </div>
-        <div style={{ marginTop: 12 }}>
-          {!other ? (
-            <button className="small ghost" onClick={() => setOther(true)}>
-              Не получается? Выбрать другим способом
-            </button>
-          ) : (
-            <label className="chip" style={{ padding: '6px 10px' }}>
-              {canPickFolder() ? 'Выбрать другим способом (обычное окно загрузки)' : 'Выбрать папку с картинками'}
-              <input
-                type="file"
-                multiple
-                // @ts-expect-error non-standard but supported by every major browser
-                webkitdirectory=""
-                style={{ display: 'none' }}
-                onChange={(e) => e.target.files && void fromFiles(e.target.files)}
-              />
-            </label>
+        <input ref={archive} type="file" accept=".zip,application/zip" hidden onChange={(e) => {
+          const selected = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (selected) {
+            show();
+            void fromArchive(selected);
+          }
+        }} />
+        <input
+          ref={folder}
+          type="file"
+          multiple
+          // @ts-expect-error webkitdirectory is supported by browsers but missing from React's types
+          webkitdirectory=""
+          hidden
+          onChange={(e) => {
+            const files = Array.from(e.currentTarget.files ?? []);
+            e.currentTarget.value = '';
+            if (files.length) {
+              show();
+              void fromFiles(files);
+            }
+          }}
+        />
+        <p role="status" aria-live="polite">
+          {loading ? 'Загружаю изображения: ' + found : 'Подключено изображений по каталогу'}
+        </p>
+        <ul>
+          {coverage.map(({ label, loaded, total }) => <li key={label}>{label} — {loaded} из {total}</li>)}
+        </ul>
+        {!loading && status === 'ready' && coverage.some((group) => group.missing.length) && (
+          <details>
+            <summary>Каких изображений не хватает</summary>
+            {coverage.filter((group) => group.missing.length > 0).map(({ label, missing }) => (
+              <p className="hint" key={label}><b>{label}</b> {missing.join(', ')}</p>
+            ))}
+          </details>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+        <details>
+          <summary>Подключить файлы из установленной Valkyrie</summary>
+          <p>В папке данных Valkyrie выберите <code>MoM\\import</code>. Для жетонов и персонажей также подключите
+            <code> Valkyrie_Data\\StreamingAssets\\content\\MoM</code> из папки программы. Редактор объединит обе папки.</p>
+          <label>
+            Папка данных Valkyrie
+            <input value={root} onChange={(e) => setRoot(e.target.value)} />
+          </label>
+          <div className="path">
+            <code>{imgPath}</code>
+            <button className="small" onClick={() => void copy()}>{copied ? 'Скопировано' : 'Копировать путь'}</button>
+          </div>
+          {canPickFolder() && (
+            <button disabled={loading} onClick={() => { show(); void pickFolder(); }}>Открыть каталог Valkyrie</button>
           )}
+        </details>
+        <div className="row" style={{ marginTop: 16 }}>
+          <button className="auto ghost" onClick={hide}>Закрыть</button>
         </div>
       </div>
     </div>

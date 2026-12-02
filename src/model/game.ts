@@ -37,6 +37,7 @@ export interface GameState {
   round: number;
   pendingNewRound: boolean;
   ended: boolean;
+  chapterTarget: string | null;
   log: string[];
 }
 
@@ -72,11 +73,11 @@ export function randomItems(count: number, rng: Rng = Math.random): string[] {
   return out;
 }
 
-export function newGame(s: Scenario, heroes: string[], rng: Rng = Math.random, start: Start = NO_START): GameState {
+export function newGame(s: Scenario, heroes: string[], rng: Rng = Math.random, start: Start = NO_START, campaignVars: Vars = {}): GameState {
   const given = s.components.filter((c) => c.type === 'QItem' && (c.data.starting ?? '').toLowerCase() === 'true').map((c) => c.name);
   let st: GameState = {
     heroes,
-    vars: { '#round': 1, '#heroes': heroes.length, '#monsters': 0 },
+    vars: { ...campaignVars, '#round': 1, '#heroes': heroes.length, '#monsters': 0 },
     visible: [],
     items: given,
     clues: Math.max(0, Math.min(MAX_START, Math.floor(start.clues))),
@@ -92,6 +93,7 @@ export function newGame(s: Scenario, heroes: string[], rng: Rng = Math.random, s
     round: 1,
     pendingNewRound: false,
     ended: false,
+    chapterTarget: null,
     log: [],
   };
   // Valkyrie queues StartRound first and EventStart on top of it, so the intro comes first.
@@ -266,14 +268,24 @@ export function choose(s: Scenario, st: GameState, index: number, rng: Rng = Mat
   // Button 0 is the window's close cross of a "cancelable" event: it closes the window and goes nowhere.
   if (index === 0) return next(s, out, rng, depth + 1);
   const targets = buttonsOf(c).find((b) => b.index === index)?.targets ?? [];
-  const enabled = targets.filter((t) => !isDisabled(s, out, t) && getComponent(s, t));
-  // An event named after a quest.ini of the package moves the game to another chapter (Valkyrie's StartQuestEvent).
-  const chapter = targets.find((t) => /(^|\/)quest\.ini$/i.test(t) && !getComponent(s, t));
-  for (const t of targets) if (!getComponent(s, t) && t !== chapter) out = note(out, `Предупреждение: нет события «${t}».`);
-  if (chapter) return { ...note(out, `Дальше Valkyrie откроет следующую главу (${chapter}). Пробная игра проходит одну главу.`), ended: true, stack: [] };
+  const enabled: Array<{ name: string; chapter: boolean }> = [];
+  for (const name of targets) {
+    const component = getComponent(s, name);
+    if (component) {
+      if (testsPass(component.data.vartests, out.vars)) enabled.push({ name, chapter: false });
+    } else if (/(^|[\\/])quest\.ini$/i.test(name)) {
+      enabled.push({ name, chapter: true });
+    } else {
+      out = note(out, `Предупреждение: нет события «${name}».`);
+    }
+  }
+  const selected = c.data.randomevents === 'true' && enabled.length ? pick(enabled, rng) : enabled[0];
+  if (selected?.chapter) {
+    return { ...note(out, `Переход: следующую главу откроет ${selected.name}.`), chapterTarget: selected.name, ended: true, stack: [] };
+  }
 
   if ((out.vars['$end'] ?? 0) !== 0) return { ...out, ended: true, stack: [] };
-  if (enabled.length) out = queueEvent(s, out, c.data.randomevents === 'true' ? pick(enabled, rng) : enabled[0]);
+  if (selected) out = queueEvent(s, out, selected.name);
   out = customTriggers(s, out);
   return next(s, out, rng, depth + 1);
 }

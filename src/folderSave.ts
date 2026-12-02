@@ -37,15 +37,56 @@ export async function chooseFolder(): Promise<FileSystemDirectoryHandle | null> 
   }
 }
 
-// Must run inside a click: the browser may ask the person to allow writing again after a restart.
-export async function writeToFolder(dir: FileSystemDirectoryHandle, name: string, blob: Blob): Promise<boolean> {
+// Call while the click can still grant permission, before building the scenario ZIP.
+export async function requestFolderAccess(dir: FileSystemDirectoryHandle): Promise<boolean> {
   const h = dir as Handle;
-  if ((await h.queryPermission?.({ mode: 'readwrite' })) !== 'granted') {
-    if ((await h.requestPermission?.({ mode: 'readwrite' })) !== 'granted') return false;
+  const options = { mode: 'readwrite' } as const;
+  return (await h.queryPermission?.(options)) === 'granted' || (await h.requestPermission?.(options)) === 'granted';
+}
+
+async function writeFile(file: FileSystemFileHandle, contents: Blob) {
+  const stream = await file.createWritable();
+  try {
+    await stream.write(contents);
+    await stream.close();
+  } catch (error) {
+    await stream.abort().catch(() => {});
+    throw error;
   }
-  const file = await dir.getFileHandle(name, { create: true });
-  const w = await file.createWritable();
-  await w.write(blob);
-  await w.close();
+}
+
+const BACKUPS = '_editor-backups';
+
+export async function writeToFolder(dir: FileSystemDirectoryHandle, name: string, blob: Blob): Promise<boolean> {
+  if (!(await requestFolderAccess(dir))) return false;
+  await writeFile(await dir.getFileHandle(name, { create: true }), blob);
   return true;
+}
+
+export async function writeScenarioToFolder(dir: FileSystemDirectoryHandle, name: string, blob: Blob): Promise<{ backup?: string }> {
+  const write = async () => {
+    const existing = await dir.getFileHandle(name).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'NotFoundError') return undefined;
+      throw error;
+    });
+    let backup: string | undefined;
+    if (existing) {
+      const previous = await existing.getFile();
+      const backups = await dir.getDirectoryHandle(BACKUPS, { create: true });
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const backupName = `${name}.${timestamp}.${crypto.randomUUID().slice(0, 8)}.bak`;
+      await writeFile(await backups.getFileHandle(backupName, { create: true }), previous);
+      backup = `${BACKUPS}/${backupName}`;
+    }
+    const target = existing ?? await dir.getFileHandle(name, { create: true });
+    try {
+      await writeFile(target, blob);
+    } catch (error) {
+      if (!existing) await dir.removeEntry(name).catch(() => {});
+      throw error;
+    }
+    return backup ? { backup } : {};
+  };
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request(`mse-write:${dir.name}/${name.toLowerCase()}`, write) : write();
 }

@@ -1,0 +1,14 @@
+.folder-save {
+  width: min(460px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 21px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: 0 16px 44px #0008;
+}
+.folder-save::backdrop { background: #0009; }
+.folder-save h2 { margin: 0 0 13px; font-size: 19px; }
+.folder-save p { overflow-wrap: anywhere; }
+.folder-save .row { justify-content: flex-end; flex-wrap: wrap; margin-top: 20px; }

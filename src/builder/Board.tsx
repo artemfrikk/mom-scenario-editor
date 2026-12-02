@@ -3,7 +3,7 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import catalog from '../content/catalog.json';
-import { imageKey, useImages } from '../images';
+import { imageUrl, useImages } from '../images';
 import { roomAt, roomBox, snap, SNAP_PIECE, SNAP_TILE, SQUARE, type Sizes } from '../build/board';
 import { flipRoom, rotateRoom } from '../build/edit';
 import { deleteRoom, moveRoom, updatePiece, type Piece } from '../build/project';
@@ -11,6 +11,7 @@ import { reverseOf } from '../model/tiles';
 import { useBuilder } from '../build/store';
 import { actName, paceOf } from '../build/acts';
 import { imageOf, kindInfo, roomTitle } from './names';
+import { tokenIcon } from '../ui/labels';
 
 const PX_PER_UNIT = 1024 / SQUARE; // Valkyrie MoM tile pictures: 1024 px per room space
 const PIECE = 0.9;
@@ -58,6 +59,7 @@ export function Board({
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ dist: number; view: View; cx: number; cy: number } | null>(null);
   const userMoved = useRef(false);
+  const initialPiece = useRef(selected?.kind === 'piece' ? selected.id : null);
   // live position of what is being dragged, so the project changes only once, on release
   const [ghost, setGhost] = useState<{ id: string; x: number; y: number } | null>(null);
 
@@ -74,7 +76,7 @@ export function Board({
     const want = new Set(p.rooms.map((r) => r.tile));
     for (const side of want) {
       if (sizes[side]) continue;
-      const url = urls[imageKey(tileById.get(side)?.image)];
+      const url = imageUrl(urls, tileById.get(side)?.image);
       if (!url) continue;
       const img = new Image();
       img.onload = () => onSizes({ [side]: [img.naturalWidth / PX_PER_UNIT, img.naturalHeight / PX_PER_UNIT] });
@@ -105,6 +107,14 @@ export function Board({
   };
 
   useEffect(() => {
+    const piece = initialPiece.current ? p.pieces.find((item) => item.id === initialPiece.current) : undefined;
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (piece && !userMoved.current && rect && rect.width > 50) {
+      userMoved.current = true;
+      const scale = 70;
+      setView({ scale, x: piece.x - rect.width / scale / 2, y: -piece.y - rect.height / scale / 2 });
+      return;
+    }
     if (!userMoved.current && size.w > 50) fit();
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [size.w, size.h, p.rooms.length, sizes]);
@@ -249,7 +259,7 @@ export function Board({
         <g transform={t}>
           {shown.rooms.map((r) => {
             const tile = tileById.get(r.tile);
-            const url = urls[imageKey(tile?.image)];
+            const url = imageUrl(urls, tile?.image);
             const b = roomBox(r, sizes);
             const [w, h] = sizes[r.tile] ?? [b.maxX - b.minX, b.maxY - b.minY];
             const dim = dimmed.has(r.id);
@@ -313,17 +323,17 @@ function RoomTools({ left, top, canFlip, onRotate, onFlip, onDelete }: { left: n
 }
 
 function PieceMark({ x, selected, urls, onDown }: { x: Piece; selected: boolean; urls: Record<string, string>; onDown: (e: React.PointerEvent) => void }) {
-  const url = urls[imageKey(imageOf(x.look))];
+  const url = imageUrl(urls, imageOf(x.look));
   const info = kindInfo(x.kind);
   const r = x.kind === 'monster' ? PIECE * 0.62 : PIECE / 2;
   const cls = 'piece piece-' + x.kind + (selected ? ' selected' : '') + (x.kind === 'monster' && x.when === 'event' ? ' waiting' : '');
   return (
     <g className={cls} transform={`translate(${x.x} ${-x.y})`} onPointerDown={onDown}>
       <circle r={r + 0.08} className="piece-ring" />
-      {url ? <image href={url} x={-r} y={-r} width={r * 2} height={r * 2} style={{ clipPath: 'circle(50%)' }} /> : <circle r={r} className="piece-bg" />}
+      {url ? <image href={url} x={-r} y={-r} width={r * 2} height={r * 2} /> : <circle r={r} className="piece-bg" />}
       {!url && (
         <text fontSize={r * 1.1} textAnchor="middle" dominantBaseline="central">
-          {info.icon}
+          {x.kind === 'mark' ? tokenIcon(x.look) : info.icon}
         </text>
       )}
       {x.outcome.win && (

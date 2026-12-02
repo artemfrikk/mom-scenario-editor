@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import catalog from '../content/catalog.json';
-import { isEventLike, type QComponent } from '../format/scenario';
+import { isEventLike, type QComponent, type Scenario } from '../format/scenario';
 import { addComponent, addedBy, deleteComponent, fmt, position, setAddedBy, setText, SNAP_TILE, SNAP_TOKEN, SQUARE, updateData } from '../model/ops';
-import { imageKey, useImages } from '../images';
+import { imageKey, imageUrl, tokenImage, useImages } from '../images';
+import type { Monster } from '../model/game';
 import { junction, placeBeside, tileBox, type Side } from '../model/geometry';
 import { useStore } from '../store';
 import { freeTileOptions } from './options';
@@ -14,6 +15,7 @@ import { TilePalette } from './TilePalette';
 
 const tileById = new Map(catalog.tiles.map((t) => [t.id, t]));
 const tokenById = new Map<string, { image?: string; pps?: number }>(catalog.tokens.map((t) => [t.id, t]));
+const monsterById = new Map(catalog.monsters.map((m) => [m.id, m]));
 const TOKEN_SIZE = 0.7; // a round token, half of what it used to be
 const PX_PER_UNIT = 1024 / SQUARE; // Valkyrie MoM tile images: 1024 px per 3.5 units
 
@@ -30,9 +32,16 @@ function fallbackSize(traits: string[]): [number, number] {
 }
 
 // `only` turns the map into a read-only view of just those objects (used by the play-through).
-export function MapView({ embedded = false, only, onPick }: { embedded?: boolean; only?: string[]; onPick?: (name: string) => void }) {
-  const s = useStore((st) => st.scenario);
-  const lang = useStore((st) => st.lang);
+export function MapView({ embedded = false, only, scenario, language, monsters, onPick }: {
+  embedded?: boolean;
+  only?: string[];
+  scenario?: Scenario;
+  language?: string;
+  monsters?: Monster[];
+  onPick?: (name: string) => void;
+}) {
+  const s = useStore((st) => scenario ?? st.scenario);
+  const lang = useStore((st) => language ?? st.lang);
   const selected = useStore((st) => st.selected);
   const select = useStore((st) => st.select);
   const change = useStore((st) => st.change);
@@ -55,6 +64,20 @@ export function MapView({ embedded = false, only, onPick }: { embedded?: boolean
     () => s.components.filter((c) => ['Tile', 'Token', 'Door', 'MPlace'].includes(c.type) && (!only || only.includes(c.name))),
     [s.components, only],
   );
+  const monstersOnBoard = useMemo(() => (monsters ?? []).flatMap((monster, i) => {
+    const spawn = s.components.find((c) => c.name === monster.spawn);
+    if (!spawn) return [];
+    const coordinates = position(spawn);
+    const placements = Object.entries(spawn.data)
+      .filter(([name]) => /^placement\d+$/i.test(name))
+      .flatMap(([, target]) => {
+        const component = s.components.find((c) => c.type === 'MPlace' && c.name === target);
+        const point = component && position(component);
+        return point ? [point] : [];
+      });
+    const points = placements.length ? placements : coordinates ? [coordinates] : [];
+    return points.map((point, j) => ({ monster, point, id: `${i}-${j}` }));
+  }), [monsters, s.components]);
 
   useEffect(() => {
     const el = svgRef.current;
@@ -70,14 +93,15 @@ export function MapView({ embedded = false, only, onPick }: { embedded?: boolean
   useEffect(() => {
     if (!userMoved.current && size.w >= 50) fit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size.w, size.h, imgSize, only ? pieces.length : 0]);
+  }, [size.w, size.h, imgSize, only ? pieces.length : 0, monstersOnBoard.length]);
 
   // Measure the pictures of tiles that are on the map, to draw them at their real size.
   useEffect(() => {
     for (const c of pieces) {
       if (c.type !== 'Tile' && c.type !== 'Token') continue;
-      const key = imageKey(c.type === 'Tile' ? tileById.get(c.data.side ?? '')?.image : tokenById.get(c.data.type ?? '')?.image);
-      const url = urls[key];
+      const path = c.type === 'Tile' ? tileById.get(c.data.side ?? '')?.image : tokenImage(c.data.type ?? '');
+      const key = imageKey(path);
+      const url = imageUrl(urls, path);
       if (!url || imgSize[key]) continue;
       const img = new Image();
       img.onload = () => setImgSize((m) => ({ ...m, [key]: [img.naturalWidth / PX_PER_UNIT, img.naturalHeight / PX_PER_UNIT] }));
@@ -88,8 +112,9 @@ export function MapView({ embedded = false, only, onPick }: { embedded?: boolean
   // A token with its picture: round icons are drawn half the size they used to be, wall-like pieces by their pixels per square.
   function tokenLook(c: QComponent) {
     const def = tokenById.get(c.data.type ?? '');
-    const key = imageKey(def?.image);
-    const url = key ? urls[key] : undefined;
+    const path = tokenImage(c.data.type ?? '');
+    const key = imageKey(path);
+    const url = imageUrl(urls, path);
     if (!url) return null;
     const px = imgSize[key];
     if (!px) return { url, w: TOKEN_SIZE, h: TOKEN_SIZE };
@@ -102,7 +127,7 @@ export function MapView({ embedded = false, only, onPick }: { embedded?: boolean
     const t = tileById.get(c.data.side ?? '');
     const key = imageKey(t?.image);
     const [w, h] = imgSize[key] ?? fallbackSize(t?.traits ?? []);
-    return { t, key, w, h, url: urls[key] };
+    return { t, key, w, h, url: imageUrl(urls, t?.image) };
   }
 
   function fit() {
@@ -122,6 +147,12 @@ export function MapView({ embedded = false, only, onPick }: { embedded?: boolean
         maxY = Math.max(maxY, -box.minY + 1);
         continue;
       }
+      minX = Math.min(minX, p.x - 1);
+      minY = Math.min(minY, -p.y - 1);
+      maxX = Math.max(maxX, p.x + 1);
+      maxY = Math.max(maxY, -p.y + 1);
+    }
+    for (const { point: p } of monstersOnBoard) {
       minX = Math.min(minX, p.x - 1);
       minY = Math.min(minY, -p.y - 1);
       maxX = Math.max(maxX, p.x + 1);
@@ -431,6 +462,21 @@ export function MapView({ embedded = false, only, onPick }: { embedded?: boolean
                 </>
               )}
               {look && <circle r={Math.max(look.w, look.h) / 2} className="tok-hit" fill="transparent" />}
+            </g>
+          );
+        })}
+        {monstersOnBoard.map(({ monster, point, id }) => {
+          const image = imageUrl(urls, monsterById.get(monster.look)?.image);
+          const label = monster.title || monster.name;
+          return (
+            <g key={id} transform={`translate(${point.x} ${-point.y})`} pointerEvents="none">
+              <title>{label}</title>
+              <circle r={0.65} fill="#281919" stroke="#cf6758" strokeWidth={0.07} />
+              {image ? (
+                <image href={image} x={-0.58} y={-0.58} width={1.16} height={1.16} />
+              ) : (
+                <text x={0} y={0.17} textAnchor="middle" fill="#fff" fontSize={0.5}>М</text>
+              )}
             </g>
           );
         })}

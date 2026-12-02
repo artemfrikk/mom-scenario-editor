@@ -38,7 +38,7 @@ interface State {
   removeChapter: (i: number) => void;
   open: (file: File) => Promise<void>;
   reset: (from?: Project) => void;
-  save: () => Promise<Blob>;
+  save: (deliver: (blob: Blob, fileName: string) => void | Promise<void>) => Promise<void>;
 }
 
 let lastKey: string | undefined;
@@ -108,7 +108,7 @@ export const useBuilder = create<State>((set, get) => ({
   addChapter: () => {
     const chapters = allChapters();
     if (chapters.length === 1 && !chapters[0].chapter) chapters[0] = { ...chapters[0], chapter: 'ch1', chapterTitle: chapters[0].chapterTitle ?? 'Глава 1' };
-    const fresh = newChapter(chapters);
+    const fresh = newChapter(chapters, get().assets);
     const all = [...chapters, fresh];
     lastKey = undefined;
     set({ chapters: all, chapter: all.length - 1, project: fresh, past: [], future: [], selected: null, step: 'cover', dirty: true });
@@ -158,10 +158,14 @@ export const useBuilder = create<State>((set, get) => ({
     const chapters = chaptersOf(from ?? newProject());
     set({ project: chapters[0], chapters, chapter: 0, assets: {}, foreign: false, fileName: 'scenario.valkyrie', step: 'cover', selected: null, past: [], future: [], dirty: !!from });
   },
-  save: async () => {
-    const blob = await saveValkyrie(compileCampaign(allChapters(), get().assets));
-    set({ dirty: false });
-    return blob;
+  save: async (deliver) => {
+    const before = get();
+    const blob = await saveValkyrie(compileCampaign(allChapters(), before.assets));
+    await deliver(blob, before.fileName);
+    const current = get();
+    if (current.project === before.project && current.assets === before.assets && current.chapters === before.chapters && current.fileName === before.fileName) {
+      set({ dirty: false });
+    }
   },
 }));
 

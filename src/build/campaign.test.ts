@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scenarioFromFiles, scenarioToFiles } from '../format/valkyrie';
+import { loadValkyrie, saveValkyrieBytes, scenarioFromFiles, scenarioToFiles } from '../format/valkyrie';
 import { parseIni } from '../format/ini';
 import { chaptersOf, compileCampaign, newChapter } from './campaign';
 import { checkCampaign } from './check';
@@ -61,6 +61,33 @@ describe('campaign', () => {
     expect(chapters.map((c) => c.chapter)).toEqual(['ch1', 'ch2']);
     expect(chapters[1].pieces[1].outcome.lock?.needs).toEqual(['%ch1m9']);
     expect(chapters[0].campaign).toBeUndefined();
+  });
+
+  it('opens a packed campaign at its root even when the chapter files precede it in the archive', async () => {
+    const bytes = await saveValkyrieBytes(compileCampaign(two(), {}));
+    const { project } = projectFromScenario(await loadValkyrie(bytes));
+    expect(chaptersOf(project).map((chapter) => chapter.chapter)).toEqual(['ch1', 'ch2']);
+  });
+
+  it('preserves imported chapter files across repeated saves and skips their folder when adding a chapter', () => {
+    let files = scenarioToFiles(compileCampaign(two(), {}));
+    delete files['editor.json'];
+    files['ch2/mse-portrait.png'] = new Uint8Array([11, 22, 33]);
+    const imported = Object.entries(files).filter(([path]) => path.startsWith('ch2/'));
+
+    for (let save = 0; save < 2; save++) {
+      const { project, assets } = projectFromScenario(scenarioFromFiles(files));
+      const chapters = chaptersOf(project);
+      if (save === 0) {
+        const fresh = newChapter(chapters, assets);
+        expect(fresh.chapter).toBe('ch3');
+        chapters.push(fresh);
+      }
+      const rebuilt = compileCampaign(chapters, assets);
+      expect(rebuilt.components.find((c) => c.name === 'EventWin')?.data.event1).toBe('ch2/quest.ini');
+      files = scenarioToFiles(rebuilt);
+      for (const [path, bytes] of imported) expect(files[path], path).toEqual(bytes);
+    }
   });
 
   it('a single scenario stays as it was', () => {

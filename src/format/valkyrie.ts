@@ -25,7 +25,9 @@ export async function readZip(data: ArrayBuffer | Uint8Array | Blob): Promise<Fi
 
 // Some packages are zipped with the quest folder inside; make paths relative to quest.ini.
 function stripCommonFolder(files: FileMap): FileMap {
-  const questIni = Object.keys(files).find((p) => p.toLowerCase().endsWith('quest.ini'));
+  const questIni = Object.keys(files)
+    .filter((p) => /(^|\/)quest\.ini$/i.test(p))
+    .sort((a, b) => a.split('/').length - b.split('/').length)[0];
   if (!questIni) throw new Error('В архиве нет quest.ini: это не сценарий Valkyrie.');
   const prefix = questIni.substring(0, questIni.length - 'quest.ini'.length);
   if (!prefix) return files;
@@ -82,8 +84,8 @@ export function scenarioFromFiles(files: FileMap): Scenario {
   const assets: FileMap = {};
   for (const [p, d] of Object.entries(files)) {
     if (used.has(p)) continue;
-    // Stale copies of text/ini files are regenerated on save, so they are not kept as assets.
-    if (/^Localization\.[^/]+\.txt$/i.test(p) || /\.ini$/i.test(p)) continue;
+    // Only the root scenario's files are regenerated. Nested chapters are kept intact.
+    if (!p.includes('/') && (/^Localization\.[^/]+\.txt$/i.test(p) || /\.ini$/i.test(p))) continue;
     assets[p] = d;
   }
 

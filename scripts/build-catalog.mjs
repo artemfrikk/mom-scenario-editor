@@ -6,7 +6,8 @@ import { join } from 'node:path';
 
 const root = process.argv[2];
 if (!root) throw new Error('usage: node scripts/build-catalog.mjs <path-to-valkyrie>');
-const dir = join(root, 'unity/Assets/StreamingAssets/content/MoM');
+const content = join(root, 'unity/Assets/StreamingAssets/content/MoM');
+const dir = existsSync(content) ? content : root;
 
 const PACKS = {
   base: 'Базовая игра (Mansions of Madness 2nd ed.)',
@@ -36,12 +37,12 @@ function parseIni(text) {
 
 // The key of the official text, e.g. "{ffg:TILE_ALLEY_1_MAD20}" -> "TILE_ALLEY_1_MAD20".
 // The words themselves live in the player's own Valkyrie import, so they are not copied here.
-const nameKey = (name) => /\{ffg:([A-Z0-9_]+)\}/.exec(name ?? '')?.[1];
+const nameKey = (name) => /\{ffg:([A-Za-z0-9_]+)\}/.exec(name ?? '')?.[1];
 
 function prettyName(id, name, prefixes) {
-  const m = /\{ffg:([A-Z0-9_]+)\}/.exec(name ?? '');
-  let s = m ? m[1] : id;
-  if (m) {
+  const key = nameKey(name);
+  let s = key ?? id;
+  if (key) {
     s = s.replace(/_MAD\d+$/, '');
     for (const p of prefixes) if (s.startsWith(p)) s = s.slice(p.length);
     return s.split('_').filter(Boolean).map((w) => w[0] + w.slice(1).toLowerCase()).join(' ');
@@ -57,9 +58,9 @@ for (const pack of readdirSync(dir)) {
   const p = join(dir, pack);
   if (!existsSync(join(p, 'content_pack.ini'))) continue;
   const cp = parseIni(readFileSync(join(p, 'content_pack.ini'), 'utf8')).ContentPack ?? {};
-  catalog.packs.push({ id: cp.id ?? pack, folder: pack, name: PACKS[pack] ?? pack, kind: cp.type ?? 'box' });
+  const packId = pack === 'base' ? 'MoMBase' : cp.id ?? pack;
+  catalog.packs.push({ id: packId, folder: pack, name: PACKS[pack] ?? pack, kind: cp.type ?? 'box' });
   const read = (f) => (existsSync(join(p, f)) ? parseIni(readFileSync(join(p, f), 'utf8')) : {});
-  const packId = cp.id ?? pack;
 
   for (const [id, d] of Object.entries(read('tiles.ini'))) {
     catalog.tiles.push({
@@ -82,7 +83,10 @@ for (const pack of readdirSync(dir)) {
   }
   for (const [id, d] of Object.entries(read('tokens.ini'))) {
     const image = d.image?.replace('{import}/', '');
-    catalog.tokens.push({ id, pack: packId, name: prettyName(id, '', ['Token']), image: image && !/SpriteAtlas/.test(image) ? image : undefined, pps: Number(d.pps) || undefined });
+    const atlas = image && /SpriteAtlas/.test(image) ? {
+      image, x: Number(d.x), y: Number(d.y), width: Number(d.width), height: Number(d.height),
+    } : undefined;
+    catalog.tokens.push({ id, pack: packId, name: prettyName(id, '', ['Token']), image: atlas ? id : image, atlas, pps: Number(d.pps) || undefined });
   }
   for (const [id, d] of Object.entries(read('audio.ini'))) {
     catalog.audio.push({ id, traits: traits(d.traits) });

@@ -2594,7 +2594,8 @@
   {
    "id": "ItemCommon2x4",
    "pack": "MoMBase",
-   "name": "2x 4",
+   "name": "2x4",
+   "nameKey": "COMMON_ITEM_2x4",
    "traits": [
     "weapon",
     "heavyweapon",
@@ -4643,37 +4644,93 @@
   {
    "id": "TokenBruceDarzi",
    "pack": "BtT",
-   "name": "Bruce Darzi"
+   "name": "Bruce Darzi",
+   "image": "TokenBruceDarzi",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 1040,
+    "y": 650,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenJeanSpencer",
    "pack": "BtT",
-   "name": "Jean Spencer"
+   "name": "Jean Spencer",
+   "image": "TokenJeanSpencer",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 1278,
+    "y": 0,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenElizabethFairview",
    "pack": "BtT",
-   "name": "Elizabeth Fairview"
+   "name": "Elizabeth Fairview",
+   "image": "TokenElizabethFairview",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 390,
+    "y": 780,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenThomasCarvey",
    "pack": "BtT",
-   "name": "Thomas Carvey"
+   "name": "Thomas Carvey",
+   "image": "TokenThomasCarvey",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 130,
+    "y": 650,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenMayNguyen",
    "pack": "BtT",
-   "name": "May Nguyen"
+   "name": "May Nguyen",
+   "image": "TokenMayNguyen",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 130,
+    "y": 780,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenTetsuoMori",
    "pack": "BtT",
-   "name": "Tetsuo Mori"
+   "name": "Tetsuo Mori",
+   "image": "TokenTetsuoMori",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 910,
+    "y": 260,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenLelandWilliams",
    "pack": "BtT",
-   "name": "Leland Williams"
+   "name": "Leland Williams",
+   "image": "TokenLelandWilliams",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 1170,
+    "y": 260,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenThrall",
@@ -4826,22 +4883,54 @@
   {
    "id": "TokenDephinaBell",
    "pack": "SoA",
-   "name": "Dephina Bell"
+   "name": "Dephina Bell",
+   "image": "TokenDephinaBell",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 498,
+    "y": 0,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenOldSadieSheldon",
    "pack": "SoA",
-   "name": "Old Sadie Sheldon"
+   "name": "Old Sadie Sheldon",
+   "image": "TokenOldSadieSheldon",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 650,
+    "y": 780,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenLolaSantiago",
    "pack": "SoA",
-   "name": "Lola Santiago"
+   "name": "Lola Santiago",
+   "image": "TokenLolaSantiago",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 368,
+    "y": 130,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenAdamLynch",
    "pack": "SoA",
-   "name": "Adam Lynch"
+   "name": "Adam Lynch",
+   "image": "TokenAdamLynch",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 910,
+    "y": 520,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenNaomiOBannion",
@@ -4858,22 +4947,54 @@
   {
    "id": "TokenAliceLuxley",
    "pack": "SoA",
-   "name": "Alice Luxley"
+   "name": "Alice Luxley",
+   "image": "TokenAliceLuxley",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 1668,
+    "y": 130,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenElliHorowitz",
    "pack": "SoA",
-   "name": "Elli Horowitz"
+   "name": "Elli Horowitz",
+   "image": "TokenElliHorowitz",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 1300,
+    "y": 260,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenSadieSheldon",
    "pack": "SoA",
-   "name": "Sadie Sheldon"
+   "name": "Sadie Sheldon",
+   "image": "TokenSadieSheldon",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 1148,
+    "y": 0,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenProfessorSmith",
    "pack": "SoA",
-   "name": "Professor Smith"
+   "name": "Professor Smith",
+   "image": "TokenProfessorSmith",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 0,
+    "y": 508,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenSkeleton",
@@ -4896,57 +5017,138 @@
   {
    "id": "TokenStarVampire",
    "pack": "SoA",
-   "name": "Star Vampire"
+   "name": "Star Vampire",
+   "image": "img/Monster_Star_Vampire"
   },
   {
    "id": "TokenGrannyOrne",
    "pack": "SoT",
-   "name": "Granny Orne"
+   "name": "Granny Orne",
+   "image": "TokenGrannyOrne",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 628,
+    "y": 0,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenArthurJohnson",
    "pack": "SoT",
-   "name": "Arthur Johnson"
+   "name": "Arthur Johnson",
+   "image": "TokenArthurJohnson",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 650,
+    "y": 390,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenZoraLarson",
    "pack": "SoT",
-   "name": "Zora Larson"
+   "name": "Zora Larson",
+   "image": "TokenZoraLarson",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 260,
+    "y": 390,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenGabrielCarillo",
    "pack": "SoT",
-   "name": "Gabriel Carillo"
+   "name": "Gabriel Carillo",
+   "image": "TokenGabrielCarillo",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 390,
+    "y": 650,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenMaryAnnChase",
    "pack": "SoT",
-   "name": "Mary Ann Chase"
+   "name": "Mary Ann Chase",
+   "image": "TokenMaryAnnChase",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 650,
+    "y": 260,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenLewisHayes",
    "pack": "SoT",
-   "name": "Lewis Hayes"
+   "name": "Lewis Hayes",
+   "image": "TokenLewisHayes",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 650,
+    "y": 520,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenSachikoHiga",
    "pack": "SoT",
-   "name": "Sachiko Higa"
+   "name": "Sachiko Higa",
+   "image": "TokenSachikoHiga",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 520,
+    "y": 780,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenEstherLocke",
    "pack": "SoT",
-   "name": "Esther Locke"
+   "name": "Esther Locke",
+   "image": "TokenEstherLocke",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 1018,
+    "y": 0,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenHenryWan",
    "pack": "SoT",
-   "name": "Henry Wan"
+   "name": "Henry Wan",
+   "image": "TokenHenryWan",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 780,
+    "y": 260,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenTheVeiledKing",
    "pack": "SoT",
-   "name": "The Veiled King"
+   "name": "The Veiled King",
+   "image": "TokenTheVeiledKing",
+   "atlas": {
+    "image": "img/SpriteAtlasTexture-token",
+    "x": 260,
+    "y": 520,
+    "width": 130,
+    "height": 130
+   }
   },
   {
    "id": "TokenWraith",
